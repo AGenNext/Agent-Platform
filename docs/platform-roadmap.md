@@ -25,6 +25,8 @@ Exit criteria:
 
 ## M1: Local Runnable Platform
 
+Status: in progress. Done: local stack (SurrealDB, MinIO), `/health`, `/objectives/run`, smoke test — see `docs/local-dev.md`. Open: Agent-Frameworks runtime and Agent-Team execution, so an objective starts and is persisted but is not yet executed by agents.
+
 Goal: make the platform runnable locally.
 
 Deliverables:
