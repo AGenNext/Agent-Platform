@@ -1,0 +1,70 @@
+name: Platform Smoke (M1)
+
+on:
+  pull_request:
+    paths:
+      - "surrealdb/**"
+      - "scripts/**"
+      - "open-container-compose.yml"
+      - ".github/workflows/platform-smoke.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "surrealdb/**"
+      - "scripts/**"
+      - "open-container-compose.yml"
+      - ".github/workflows/platform-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Apply schema and run M1 smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    env:
+      SURREAL_VERSION: v3.0.0
+      SURREAL_CONN: --endpoint http://127.0.0.1:8000 --username root --password root --namespace agent_platform --database agent_platform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+
+      - name: Install SurrealDB CLI
+        working-directory: /tmp
+        run: |
+          curl -sSL "https://github.com/surrealdb/surrealdb/releases/download/${SURREAL_VERSION}/surreal-${SURREAL_VERSION}.linux-amd64.tgz" | tar xz
+          sudo install -m 0755 surreal /usr/local/bin/surreal
+          surreal version
+
+      - name: Start SurrealDB (in-memory)
+        run: |
+          surreal start --user root --pass root memory &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+              echo "SurrealDB is healthy"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "SurrealDB did not become healthy"
+          exit 1
+
+      - name: Apply platform schema
+        run: surreal import $SURREAL_CONN surrealdb/schema.surql
+
+      - name: Re-apply platform schema (must be idempotent)
+        run: surreal import $SURREAL_CONN surrealdb/schema.surql
+
+      - name: Run M1 smoke test
+        run: ./scripts/test-platform.sh
+        env:
+          SURREAL_HTTP_URL: http://127.0.0.1:8000
+          SKIP_MINIO: "1"
+
+      - name: Validate compose file
+        run: docker compose -f open-container-compose.yml config -q
